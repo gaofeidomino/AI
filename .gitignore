@@ -1,15 +1,33 @@
-.env
-.env.*
-!.env.example
-.venv/
-__pycache__/
-*.py[cod]
-.DS_Store
+# mac
+DS_Store
 
 # temp
 /temp
 /tmp
 
+# cache
+__pycache__
+
+# env
+.env
+.env.test
+
+
+# frontend
+node_modules
+
+# build
+__pycache__/
+*.py[cod]
+build/
+*.egg-info/
+.venv/
+.env
+
+# db
+.db
+
 # test
 .coverage
+.coverage.*
 htmlcov/

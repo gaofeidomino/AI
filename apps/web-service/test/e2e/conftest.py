@@ -7,12 +7,17 @@ from contextlib import contextmanager
 
 # ─── 必须在任何 app 导入之前设置环境变量 ───
 
-os.environ.setdefault("DB_NAME", "duyi_test_db")
+from dotenv import load_dotenv
+
+load_dotenv(Path(__file__).resolve().parent.parent.parent.parent.parent / ".env.test")
+os.environ["DB_NAME"] = "duyi_e2e_db"
 # httpx 会读取 macOS 系统代理，且不会带上系统里的 localhost 绕过列表。
 # 只设置 NO_PROXY 时，urllib 不再回退到系统代理，测试请求直连本机。
 os.environ["NO_PROXY"] = "localhost,127.0.0.1,::1"
 os.environ["no_proxy"] = "localhost,127.0.0.1,::1"
-from app.core.config import db_settings
+from app.core.config import DBSettings
+
+db_settings = DBSettings()
 
 import pytest
 import psycopg2
@@ -43,7 +48,7 @@ def _create_cur():
 
 def _start_server():
     global _server_process, _log_file
-    tmp_dir = Path(__file__).resolve().parent.parent.parent.parent / "tmp"
+    tmp_dir = Path(__file__).resolve().parent.parent.parent.parent.parent / "tmp"
     tmp_dir.mkdir(exist_ok=True)
     _log_file = open(tmp_dir / "test_server.log", "w")
     _server_process = subprocess.Popen(
@@ -106,7 +111,7 @@ def pytest_sessionstart(session):
     from alembic.config import Config
     from alembic import command
 
-    WEB_SERVICE_DIR = Path(__file__).resolve().parent.parent
+    WEB_SERVICE_DIR = Path(__file__).resolve().parent.parent.parent
     alembic_cfg = Config()
     alembic_cfg.set_main_option("script_location", str(WEB_SERVICE_DIR / "migrations"))
     alembic_cfg.set_main_option(
@@ -153,9 +158,7 @@ async def async_client():
         trust_env=False,
     ) as client:
         yield client
-    # windows同学可选：去掉每个测试 AsyncClient 创建时的 SSL 证书加载（每个耗时1.35s）
-    # async with AsyncClient(base_url=f"http://localhost:{TEST_SERVER_PORT}",verify=False) as client:
-    #         yield client
+
 
 @pytest.fixture(autouse=True)
 async def cleanup_db(async_client):
@@ -176,9 +179,4 @@ async def cleanup_db(async_client):
             await conn.execute(
                 text(f'TRUNCATE TABLE "{table.name}" RESTART IDENTITY CASCADE')
             )
-            
-    # window同学用可选 DELETE 而非 TRUNCATE： TRUNCATE 每次约 180ms，DELETE 仅约 10ms
-    # async with engine.begin() as conn:
-    #     for table in reversed(Base.metadata.sorted_tables):
-    #         await conn.execute(table.delete())        
     await engine.dispose()
