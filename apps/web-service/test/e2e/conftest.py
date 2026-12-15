@@ -6,15 +6,16 @@ from pathlib import Path
 from contextlib import contextmanager
 
 # ─── 必须在任何 app 导入之前设置环境变量 ───
-
 from dotenv import load_dotenv
 
 load_dotenv(Path(__file__).resolve().parent.parent.parent.parent.parent / ".env.test")
-os.environ["DB_NAME"] = "duyi_e2e_db"
+os.environ["DB_NAME"] = "duyi_e2e_test_db"
+
 # httpx 会读取 macOS 系统代理，且不会带上系统里的 localhost 绕过列表。
 # 只设置 NO_PROXY 时，urllib 不再回退到系统代理，测试请求直连本机。
 os.environ["NO_PROXY"] = "localhost,127.0.0.1,::1"
 os.environ["no_proxy"] = "localhost,127.0.0.1,::1"
+
 from app.core.config import DBSettings
 
 db_settings = DBSettings()
@@ -68,20 +69,14 @@ def _start_server():
     )
     import httpx
 
-    # uv 冷启动可能要先重装依赖，端口不会立刻可连。连接失败会立刻返回，这里按总时长等待。
-    deadline = time.monotonic() + 30
-    while time.monotonic() < deadline:
+    for _ in range(50):
         try:
-            resp = httpx.get(
-                f"http://127.0.0.1:{TEST_SERVER_PORT}/docs",
-                trust_env=False,
-                timeout=0.5,
-            )
+            resp = httpx.get(f"http://127.0.0.1:{TEST_SERVER_PORT}/docs")
             if resp.status_code == 200:
                 break
         except Exception:
             pass
-        time.sleep(0.2)
+        time.sleep(0.1)
     else:
         raise RuntimeError("测试服务器启动超时")
 
@@ -153,11 +148,11 @@ def base_url():
 async def async_client():
     from httpx import AsyncClient
 
-    async with AsyncClient(
-        base_url=f"http://127.0.0.1:{TEST_SERVER_PORT}",
-        trust_env=False,
-    ) as client:
+    async with AsyncClient(base_url=f"http://127.0.0.1:{TEST_SERVER_PORT}") as client:
         yield client
+
+
+_SKIP_CLEANUP_TABLES = {"settinggroup", "setting"}
 
 
 @pytest.fixture(autouse=True)
@@ -176,6 +171,8 @@ async def cleanup_db(async_client):
 
     async with engine.begin() as conn:
         for table in reversed(Base.metadata.sorted_tables):
+            if table.name in _SKIP_CLEANUP_TABLES:
+                continue
             await conn.execute(
                 text(f'TRUNCATE TABLE "{table.name}" RESTART IDENTITY CASCADE')
             )

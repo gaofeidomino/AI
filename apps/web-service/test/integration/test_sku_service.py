@@ -1,4 +1,5 @@
 from decimal import Decimal
+from unittest.mock import AsyncMock, patch
 
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -107,6 +108,40 @@ class TestUpdateSku:
         assert result.price == Decimal("20.00")
         assert result.stock == 50
         assert result.sku_code == "UPD-001"
+
+    async def test_update_image_deletes_previous_object(self, db_session: AsyncSession):
+        product_svc = ProductService(db_session)
+        product = await product_svc.create_product(ProductCreate(name="商品"))
+        sku_svc = SkuService(db_session)
+        old_url = "https://cdn.example.com/uploads/2025/06/26/old.png"
+        new_url = "https://cdn.example.com/uploads/2025/06/26/new.png"
+        created = await sku_svc.create_sku(
+            product.id, _sku_data(sku_code="UPD-IMG", image_url=old_url)
+        )
+
+        with patch(
+            "app.service.sku_service.UploadService.delete_replaced_image",
+            new_callable=AsyncMock,
+        ) as delete_image:
+            result = await sku_svc.update_sku(created.id, SkuUpdate(image_url=new_url))
+
+        assert result is not None
+        assert result.image_url == new_url
+        delete_image.assert_awaited_once_with(old_url)
+
+    async def test_update_without_image_keeps_object(self, db_session: AsyncSession):
+        product_svc = ProductService(db_session)
+        product = await product_svc.create_product(ProductCreate(name="商品"))
+        sku_svc = SkuService(db_session)
+        created = await sku_svc.create_sku(product.id, _sku_data(sku_code="UPD-KEEP"))
+
+        with patch(
+            "app.service.sku_service.UploadService.delete_replaced_image",
+            new_callable=AsyncMock,
+        ) as delete_image:
+            await sku_svc.update_sku(created.id, SkuUpdate(stock=8))
+
+        delete_image.assert_not_awaited()
 
     async def test_update_not_found(self, db_session: AsyncSession):
         svc = SkuService(db_session)

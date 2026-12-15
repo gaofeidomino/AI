@@ -1,10 +1,11 @@
 from sqlalchemy import exc as sa_exc, select
 
+from app.exception.database import DatabaseException
 from app.model.product import Product
 from app.model.sku import Sku
 from app.schema.sku import SkuCreate, SkuResponse, SkuUpdate
 from app.service.base import BaseService
-from app.exception.database import DatabaseException
+from app.service.upload_service import UploadService
 
 
 class SkuService(BaseService):
@@ -55,6 +56,7 @@ class SkuService(BaseService):
         if sku is None:
             return None
 
+        old_image_url = sku.image_url
         update_data = data.model_dump(exclude_unset=True)
         for key, value in update_data.items():
             setattr(sku, key, value)
@@ -68,6 +70,8 @@ class SkuService(BaseService):
                 original_exception=e,
             ) from e
         await self.db.refresh(sku)
+        if sku.image_url != old_image_url:
+            await UploadService(self.db).delete_replaced_image(old_image_url)
         return SkuResponse.model_validate(sku)
 
     async def delete_sku(self, sku_id: int) -> bool:
@@ -75,8 +79,10 @@ class SkuService(BaseService):
         sku = await self._get_sku_orm(sku_id)
         if sku is None:
             return False
+        image_url = sku.image_url
         await self.db.delete(sku)
         await self.db.flush()
+        await UploadService(self.db).delete_replaced_image(image_url)
         return True
 
     async def update_stock(self, sku_id: int, quantity: int) -> SkuResponse | None:
