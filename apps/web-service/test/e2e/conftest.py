@@ -10,12 +10,6 @@ from dotenv import load_dotenv
 
 load_dotenv(Path(__file__).resolve().parent.parent.parent.parent.parent / ".env.test")
 os.environ["DB_NAME"] = "duyi_e2e_test_db"
-
-# httpx 会读取 macOS 系统代理，且不会带上系统里的 localhost 绕过列表。
-# 只设置 NO_PROXY 时，urllib 不再回退到系统代理，测试请求直连本机。
-os.environ["NO_PROXY"] = "localhost,127.0.0.1,::1"
-os.environ["no_proxy"] = "localhost,127.0.0.1,::1"
-
 from app.core.config import DBSettings
 
 db_settings = DBSettings()
@@ -71,7 +65,7 @@ def _start_server():
 
     for _ in range(50):
         try:
-            resp = httpx.get(f"http://127.0.0.1:{TEST_SERVER_PORT}/docs")
+            resp = httpx.get(f"http://localhost:{TEST_SERVER_PORT}/docs")
             if resp.status_code == 200:
                 break
         except Exception:
@@ -141,15 +135,37 @@ def event_loop():
 
 @pytest.fixture
 def base_url():
-    return f"http://127.0.0.1:{TEST_SERVER_PORT}"
+    return f"http://localhost:{TEST_SERVER_PORT}"
 
 
 @pytest.fixture
 async def async_client():
     from httpx import AsyncClient
 
-    async with AsyncClient(base_url=f"http://127.0.0.1:{TEST_SERVER_PORT}") as client:
+    async with AsyncClient(base_url=f"http://localhost:{TEST_SERVER_PORT}") as client:
         yield client
+
+
+REGISTER_URL = "/api/auth/register"
+LOGIN_URL = "/api/auth/login"
+
+
+async def _register_and_login(client) -> str:
+    await client.post(
+        REGISTER_URL,
+        json={"username": "e2etestuser", "password": "test123456"},
+    )
+    resp = await client.post(
+        LOGIN_URL,
+        json={"username": "e2etestuser", "password": "test123456"},
+    )
+    return resp.json()["data"]["access_token"]
+
+
+@pytest.fixture
+async def auth_headers(async_client):
+    token = await _register_and_login(async_client)
+    return {"Authorization": f"Bearer {token}"}
 
 
 _SKIP_CLEANUP_TABLES = {"settinggroup", "setting"}

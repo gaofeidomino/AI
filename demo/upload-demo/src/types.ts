@@ -6,6 +6,16 @@ export interface ApiResponse<T> {
   message: string
 }
 
+export interface TokenResponse {
+  access_token: string
+  token_type: string
+}
+
+export interface UserResponse {
+  id: number
+  username: string
+}
+
 export interface SettingItemResponse {
   key: string
   value: string
@@ -23,19 +33,4 @@ export interface SettingGroupResponse {
 export interface SettingUpdateItem {
   key: string
   value: string
-}
-
-export interface UploadSignRequest {
-  filename: string
-  file_size: number
-}
-
-export interface UploadSignResponse {
-  host: string
-  access_id: string
-  policy: string
-  signature: string
-  key: string
-  content_type: string
-  bucket_domain: string
 }
