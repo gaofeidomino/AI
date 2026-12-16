@@ -24,7 +24,6 @@ def _format_validation_error(err: dict) -> str:
 
 async def exception_handler(request: Request, exc: Exception) -> JSONResponse:
     request.state.exception_handled = True
-    
     if isinstance(exc, HTTPException):
         code = str(exc.status_code)
         http_status = exc.status_code
@@ -39,6 +38,15 @@ async def exception_handler(request: Request, exc: Exception) -> JSONResponse:
             body_msg = exc.message
         else:
             body_msg = default_msg
+
+    # 日志记录
+    log = request.state.request_log
+    if log:
+        log.message = f"请求异常: {body_msg}"
+        if http_status == 500:
+            log.error(exc=exc)
+        else:
+            log.warning()
 
     return JSONResponse(
         status_code=http_status,
