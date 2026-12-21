@@ -32,3 +32,6 @@ build/
 .coverage
 .coverage.*
 htmlcov/
+
+# 资产清单
+资产清单.md
